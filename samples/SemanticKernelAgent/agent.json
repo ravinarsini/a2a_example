@@ -1,0 +1,43 @@
+{
+  "name": "SK Travel Agent",
+  "description": "Semantic Kernel-based travel agent providing comprehensive trip planning services including currency exchange and personalized activity planning. Specialized exclusively in travel and tourism-related queries.",
+  "url": "http://localhost:5000",
+  "version": "1.0.0",
+  "protocolVersion": "1.0.0",
+  "preferredTransport": "jsonrpc",
+  "defaultInputModes": [
+    "text"
+  ],
+  "defaultOutputModes": [
+    "text"
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false,
+    "extensions": []
+  },
+  "skills": [
+    {
+      "id": "trip_planning_sk",
+      "name": "Semantic Kernel Trip Planning",
+      "description": "Specialized skill for comprehensive trip planning limited to travel and tourism domain. Includes currency exchange calculations using Frankfurter API, itinerary creation, sightseeing recommendations, dining suggestions, and event bookings. This skill ONLY handles travel-related queries and will politely decline requests outside the travel domain.",
+      "tags": [
+        "trip",
+        "planning",
+        "travel",
+        "currency",
+        "semantic-kernel",
+        "tourism",
+        "itinerary"
+      ],
+      "examples": [
+        "I am from Korea. Plan a budget-friendly day trip to Dublin including currency exchange.",
+        "I am from Korea. What's the exchange rate and recommended itinerary for visiting Galway?",
+        "What are the best restaurants to visit in Paris for authentic French cuisine?",
+        "Create a 3-day itinerary for Tokyo with budget breakdown in USD and JPY.",
+        "What's the current exchange rate from EUR to GBP for my London trip?"
+      ]
+    }
+  ]
+}
