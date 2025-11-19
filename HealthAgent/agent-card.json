@@ -1,0 +1,47 @@
+{
+  "name": "SK Health & Wellness Agent",
+  "description": "Semantic Kernel-based health and wellness agent providing general health information, BMI calculations, calorie estimates, water intake recommendations, and lifestyle guidance. Specialized exclusively in health and wellness queries. Not a substitute for professional medical advice.",
+  "url": "http://localhost:5001",
+  "version": "1.0.0",
+  "protocolVersion": "1.0.0",
+  "preferredTransport": "jsonrpc",
+  "defaultInputModes": [
+    "text"
+  ],
+  "defaultOutputModes": [
+    "text"
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false,
+    "extensions": []
+  },
+  "skills": [
+    {
+      "id": "health_wellness_sk",
+      "name": "Semantic Kernel Health & Wellness",
+      "description": "Specialized skill for general health and wellness information. Includes BMI calculation, daily calorie estimation, water intake recommendations, nutrition guidance, fitness tips, and healthy lifestyle information. This skill ONLY handles health and wellness queries and will politely decline medical diagnoses or requests outside the health domain. NOT a substitute for professional medical advice.",
+      "tags": [
+        "health",
+        "wellness",
+        "fitness",
+        "nutrition",
+        "bmi",
+        "calories",
+        "semantic-kernel",
+        "lifestyle",
+        "preventive-health"
+      ],
+      "examples": [
+        "Calculate my BMI if I weigh 70kg and am 175cm tall",
+        "How many calories should I consume daily? I'm a 30-year-old male, 80kg, 180cm, moderately active",
+        "How much water should I drink daily if I weigh 65kg and have moderate activity?",
+        "What are some tips for better sleep hygiene?",
+        "Can you suggest a healthy breakfast for weight management?",
+        "What are the benefits of regular exercise?",
+        "How can I reduce stress naturally?"
+      ]
+    }
+  ]
+}

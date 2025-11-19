@@ -7,33 +7,37 @@ namespace A2A.Host;
 
 /// <summary>
 /// This is a port of the A2A cli from the Google project. Adding this to help ensure we have feature parity.
+/// Now with intelligent routing to health or travel agents based on query content.
 /// </summary>
 public static class A2ACli
 {
     public static Task<int> Main(string[] args)
     {
         // Create root command with options
-        var rootCommand = new RootCommand("A2A CLI Client")
+        var rootCommand = new RootCommand("A2A CLI Client - Intelligent Agent Router")
         {
             s_agentOption,
             s_sessionOption,
             s_historyOption,
             s_usePushNotificationsOption,
-            s_pushNotificationReceiverOption
+            s_pushNotificationReceiverOption,
+            s_autoRouteOption,
+            s_healthAgentOption,
+            s_travelAgentOption
         };
 
         // Set the handler for the root command
-        rootCommand.SetHandler(async (agent, session, history, usePushNotifications, pushNotificationReceiver) =>
+        rootCommand.SetHandler(async (agent, session, history, usePushNotifications, pushNotificationReceiver, autoRoute, healthAgent, travelAgent) =>
         {
-            await RunCliAsync(agent, session, history, usePushNotifications, pushNotificationReceiver, CancellationToken.None);
-        }, s_agentOption, s_sessionOption, s_historyOption, s_usePushNotificationsOption, s_pushNotificationReceiverOption);
+            await RunCliAsync(agent, session, history, usePushNotifications, pushNotificationReceiver, autoRoute, healthAgent, travelAgent, CancellationToken.None);
+        }, s_agentOption, s_sessionOption, s_historyOption, s_usePushNotificationsOption, s_pushNotificationReceiverOption, s_autoRouteOption, s_healthAgentOption, s_travelAgentOption);
 
         // Run the command
         return rootCommand.InvokeAsync(args);
     }
 
     #region private
-    private static readonly Option<string> s_agentOption = new("--agent", () => "http://localhost:5000", "Agent URL");
+    private static readonly Option<string> s_agentOption = new("--agent", () => "", "Agent URL (leave empty for auto-routing)");
     
     private static readonly Option<string> s_sessionOption = new("--session", () => "0", "Session ID (0 for new session)");
     
@@ -42,6 +46,12 @@ public static class A2ACli
     private static readonly Option<bool> s_usePushNotificationsOption = new("--use-push-notifications", "Enable push notifications");
     
     private static readonly Option<string> s_pushNotificationReceiverOption = new("--push-notification-receiver", () => "http://localhost:5000", "Push notification receiver URL");
+
+    private static readonly Option<bool> s_autoRouteOption = new("--auto-route", () => true, "Automatically route to appropriate agent based on query");
+
+    private static readonly Option<string> s_healthAgentOption = new("--health-agent", () => "http://localhost:5001/healthagent", "Health agent URL");
+
+    private static readonly Option<string> s_travelAgentOption = new("--travel-agent", () => "http://localhost:5000/travelagent", "Travel agent URL");
 
     private static readonly JsonSerializerOptions s_jsonOptions = new()
     {
@@ -56,6 +66,9 @@ public static class A2ACli
         bool history,
         bool usePushNotifications,
         string pushNotificationReceiver,
+        bool autoRoute,
+        string healthAgentUrl,
+        string travelAgentUrl,
         CancellationToken cancellationToken)
     {
         // Set up the logging
@@ -68,58 +81,34 @@ public static class A2ACli
 
         try
         {
-            // Create the card resolver and get agentUrl card
-            var cardResolver = new A2ACardResolver(new Uri(agentUrl));
-            var card = await cardResolver.GetAgentCardAsync(cancellationToken);
-
-            //Console.WriteLine("======= Agent Card ========");
-            //Console.WriteLine(JsonSerializer.Serialize(card, s_jsonOptions));
-
-            // Parse notification receiver URL
-            var notificationReceiverUri = new Uri(pushNotificationReceiver!);
-            string notificationReceiverHost = notificationReceiverUri.Host;
-            int notificationReceiverPort = notificationReceiverUri.Port;
-
-            // Create A2A client
-            var client = new A2AClient(new Uri(card.Url));
+            // Show capabilities if auto-routing is enabled
+            if (autoRoute && string.IsNullOrEmpty(agentUrl))
+            {
+                Console.WriteLine(AgentRouter.GetAgentCapabilities());
+                Console.WriteLine("Auto-routing is enabled. Your queries will be automatically directed to the appropriate agent.\n");
+            }
 
             // Create or use provided session ID
             string sessionId = session == "0" ? Guid.NewGuid().ToString("N") : session;
 
             // Main interaction loop
             bool continueLoop = true;
-            bool streaming = false; // card.Capabilities.Streaming;
             while (continueLoop)
             {
                 string taskId = Guid.NewGuid().ToString("N");
 
                 continueLoop = await CompleteTaskAsync(
-                    client,
-                    streaming,
+                    agentUrl,
+                    autoRoute,
+                    healthAgentUrl,
+                    travelAgentUrl,
+                    history,
                     usePushNotifications,
-                    notificationReceiverHost,
-                    notificationReceiverPort,
+                    pushNotificationReceiver,
                     taskId,
                     sessionId,
+                    logger,
                     cancellationToken);
-
-                if (history && continueLoop)
-                {
-                    Console.WriteLine("========= history ======== ");
-                    var taskResponse = await client.GetTaskAsync(taskId, cancellationToken);
-
-                    // Display history in a way similar to the Python version
-                    if (taskResponse.History != null)
-                    {
-                        Console.WriteLine(JsonSerializer.Serialize(
-                            new { result = new { history = taskResponse.History } },
-                            s_indentOptions));
-                    }
-                    taskResponse?.History?
-                        .SelectMany(artifact => artifact.Parts.OfType<TextPart>())
-                        .ToList()
-                        .ForEach(textPart => Console.WriteLine(textPart.Text));
-                }
             }
         }
         catch (Exception ex)
@@ -130,109 +119,166 @@ public static class A2ACli
     }
 
     private static async Task<bool> CompleteTaskAsync(
-        A2AClient client,
-        bool streaming,
+        string fixedAgentUrl,
+        bool autoRoute,
+        string healthAgentUrl,
+        string travelAgentUrl,
+        bool showHistory,
         bool usePushNotifications,
-        string notificationReceiverHost,
-        int notificationReceiverPort,
+        string pushNotificationReceiver,
         string taskId,
         string sessionId,
+        ILogger logger,
         CancellationToken cancellationToken)
     {
         // Get user prompt
-        Console.Write("\nWhat do you want to send to the agent? (:q or quit to exit): ");
+        Console.Write("\n💬 What do you want to ask? (:q or quit to exit): ");
         string? prompt = Console.ReadLine();
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            Console.WriteLine("Request cannot be empty.");
+            Console.WriteLine("⚠️  Request cannot be empty.");
             return true;
         }
 
         if (prompt is ":q" or "quit")
         {
+            Console.WriteLine("👋 Goodbye!");
             return false;
         }
 
-        // Create message with text part
-        var message = new AgentMessage
-        {
-            Role = MessageRole.User,
-            Parts =
-            [
-                new TextPart
-                {
-                    Text = prompt
-                }
-            ]
-        };
+        // Determine which agent to use
+        string agentUrl = fixedAgentUrl;
+        string agentType = "unknown";
 
-        // Create payload for the task
-        var payload = new MessageSendParams()
+        if (autoRoute && string.IsNullOrEmpty(fixedAgentUrl))
         {
-            Configuration = new()
-            {
-                AcceptedOutputModes = ["text"]
-            },
-            Message = message
-        };
-
-        // Add push notification configuration if enabled
-        if (usePushNotifications)
+            agentType = AgentRouter.ClassifyPrompt(prompt);
+            agentUrl = AgentRouter.GetAgentUrl(agentType, healthAgentUrl, travelAgentUrl);
+            
+            string agentEmoji = agentType == "health" ? "🏥" : "🌍";
+            string agentName = agentType == "health" ? "Health" : "Travel";
+            Console.WriteLine($"\n{agentEmoji} Routing to {agentName} Agent ({agentUrl})...\n");
+        }
+        else if (string.IsNullOrEmpty(agentUrl))
         {
-            payload.Configuration.PushNotification = new PushNotificationConfig
-            {
-                Url = $"http://{notificationReceiverHost}:{notificationReceiverPort}/notify",
-                Authentication = new PushNotificationAuthenticationInfo
-                {
-                    Schemes = ["bearer"]
-                }
-            };
+            // Default to travel agent if not specified
+            agentUrl = travelAgentUrl;
         }
 
-        AgentTask? agentTask = null;
-
-        var jsonOptions = new JsonSerializerOptions
+        try
         {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-        };
+            // Create the card resolver and get agent card
+            var cardResolver = new A2ACardResolver(new Uri(agentUrl));
+            var card = await cardResolver.GetAgentCardAsync(cancellationToken);
 
-        // Process the task based on streaming capability
-        Console.WriteLine($"Send task payload => {JsonSerializer.Serialize(payload, jsonOptions)}");
-        if (streaming)
-        {
-            await foreach (var result in client.SendMessageStreamingAsync(payload, cancellationToken))
+            // Parse notification receiver URL
+            var notificationReceiverUri = new Uri(pushNotificationReceiver);
+            string notificationReceiverHost = notificationReceiverUri.Host;
+            int notificationReceiverPort = notificationReceiverUri.Port;
+
+            // Create A2A client
+            var client = new A2AClient(new Uri(card.Url));
+
+            // Create message with text part
+            var message = new AgentMessage
             {
-                Console.WriteLine($"{result}");
+                Role = MessageRole.User,
+                Parts =
+                [
+                    new TextPart
+                    {
+                        Text = prompt
+                    }
+                ]
+            };
+
+            // Create payload for the task
+            var payload = new MessageSendParams()
+            {
+                Configuration = new()
+                {
+                    AcceptedOutputModes = ["text"]
+                },
+                Message = message
+            };
+
+            // Add push notification configuration if enabled
+            if (usePushNotifications)
+            {
+                payload.Configuration.PushNotification = new PushNotificationConfig
+                {
+                    Url = $"http://{notificationReceiverHost}:{notificationReceiverPort}/notify",
+                    Authentication = new PushNotificationAuthenticationInfo
+                    {
+                        Schemes = ["bearer"]
+                    }
+                };
             }
 
-            var taskResult = await client.GetTaskAsync(taskId, cancellationToken);
-        }
-        else
-        {
+            AgentTask? agentTask = null;
+
+            var jsonOptions = new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+            };
+
+            // Process the task (non-streaming for now)
             agentTask = await client.SendMessageAsync(payload, cancellationToken) as AgentTask;
-            Console.WriteLine($"\n{JsonSerializer.Serialize(agentTask, jsonOptions)}");
+            
+            // Display response
+            Console.WriteLine($"\n📋 Response:");
+            Console.WriteLine("─────────────────────────────────────────────────────────");
             agentTask?.Artifacts?
                 .SelectMany(artifact => artifact.Parts.OfType<TextPart>())
                 .ToList()
                 .ForEach(textPart => Console.WriteLine(textPart.Text));
-        }
+            Console.WriteLine("─────────────────────────────────────────────────────────");
 
-        // If the task requires more input, continue the interaction
-        if (agentTask?.Status.State == TaskState.InputRequired)
+            if (showHistory)
+            {
+                Console.WriteLine("\n📜 History:");
+                var taskResponse = await client.GetTaskAsync(taskId, cancellationToken);
+
+                // Display history
+                if (taskResponse.History != null)
+                {
+                    taskResponse.History
+                        .SelectMany(artifact => artifact.Parts.OfType<TextPart>())
+                        .ToList()
+                        .ForEach(textPart => Console.WriteLine($"  {textPart.Text}"));
+                }
+            }
+
+            // If the task requires more input, continue the interaction
+            if (agentTask?.Status.State == TaskState.InputRequired)
+            {
+                return await CompleteTaskAsync(
+                    fixedAgentUrl,
+                    autoRoute,
+                    healthAgentUrl,
+                    travelAgentUrl,
+                    showHistory,
+                    usePushNotifications,
+                    pushNotificationReceiver,
+                    taskId,
+                    sessionId,
+                    logger,
+                    cancellationToken);
+            }
+        }
+        catch (Exception ex)
         {
-            return await CompleteTaskAsync(
-                client,
-                streaming,
-                usePushNotifications,
-                notificationReceiverHost,
-                notificationReceiverPort,
-                taskId,
-                sessionId,
-                cancellationToken);
+            logger.LogError(ex, "Error communicating with agent");
+            Console.WriteLine($"\n❌ Error: {ex.Message}");
+            
+            if (autoRoute && string.IsNullOrEmpty(fixedAgentUrl))
+            {
+                Console.WriteLine($"💡 Tip: The {agentType} agent might not be running. Make sure the agent server is started.");
+            }
         }
 
-        // A2ATask is complete
+        // Task is complete
         return true;
     }
     #endregion

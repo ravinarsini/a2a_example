@@ -1,0 +1,26 @@
+@host = http://localhost:5001
+
+### Query agent card for the Semantic Kernel agent
+GET {{host}}/.well-known/agent-card.json
+
+### Send a task to the Semantic Kernel agent
+POST {{host}}/
+Content-Type: application/json
+{
+    "id": "3",
+    "jsonrpc": "2.0",
+    "method": "message/send",
+    "params": {
+        "message": {
+            "kind": "message",
+            "messageId": "12345",
+            "role": "user",
+            "parts": [
+                {
+                    "kind": "text",
+                    "text": "Estimates daily caloric needs using the Harris-Benedict equation."
+                }
+            ]
+        }
+    }
+}

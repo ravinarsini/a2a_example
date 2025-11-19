@@ -25,16 +25,18 @@ builder.Services.AddHttpClient()
             options.Protocol = OpenTelemetry.Exporter.OtlpExportProtocol.Grpc;
         })
      );
+
 var app = builder.Build();
 
 var configuration = app.Configuration;
 var httpClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
 var logger = app.Logger;
 
-var agent = new SemanticKernelTravelAgent(configuration, httpClient, logger);
-var taskManager = new TaskManager();
-agent.Attach(taskManager);
-app.MapA2A(taskManager, "/travelagent");
-app.MapWellKnownAgentCard(taskManager, "/travelagent");
+// Setup Travel Agent
+var travelAgent = new SemanticKernelTravelAgent(configuration, httpClient, logger);
+var travelTaskManager = new TaskManager();
+travelAgent.Attach(travelTaskManager);
+app.MapA2A(travelTaskManager, "/travelagent");
+app.MapWellKnownAgentCard(travelTaskManager, "/travelagent");
 
 await app.RunAsync();

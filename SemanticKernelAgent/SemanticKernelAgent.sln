@@ -1,10 +1,12 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.5.2.0
+# Visual Studio Version 18
+VisualStudioVersion = 18.0.11205.157 d18.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SemanticKernelAgent", "SemanticKernelAgent.csproj", "{59CDC53E-6333-8C9C-B6E0-C949C367392D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "A2ACli", "..\A2ACli\A2ACli.csproj", "{F389C1CD-C50F-2E7A-B0CA-AEC824A96973}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HealthAgent", "..\HealthAgent\HealthAgent.csproj", "{3551DE32-6B5B-4E76-9BEA-2B4352FD9D41}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -20,6 +22,10 @@ Global
 		{F389C1CD-C50F-2E7A-B0CA-AEC824A96973}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F389C1CD-C50F-2E7A-B0CA-AEC824A96973}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F389C1CD-C50F-2E7A-B0CA-AEC824A96973}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3551DE32-6B5B-4E76-9BEA-2B4352FD9D41}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3551DE32-6B5B-4E76-9BEA-2B4352FD9D41}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3551DE32-6B5B-4E76-9BEA-2B4352FD9D41}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3551DE32-6B5B-4E76-9BEA-2B4352FD9D41}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
