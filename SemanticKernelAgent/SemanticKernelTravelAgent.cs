@@ -179,7 +179,7 @@ public class SemanticKernelTravelAgent : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
 
         // Load agent card from agent.json file
-        var agentJsonPath = Path.Combine(AppContext.BaseDirectory, "agent.json");
+        var agentJsonPath = Path.Combine(AppContext.BaseDirectory, "agent-card.json");
 
         if (!File.Exists(agentJsonPath))
         {
