@@ -15,6 +15,7 @@ namespace HealthAgent.Services.Agents
     public abstract class AgentBase
     {
         protected IDeserializer deserializer;
+        protected readonly Kernel _kernel;
         protected abstract string ConfigPath { get; }
         protected abstract string AgentCardPath { get; }
         protected AgentDefinition AgentDefinition { get; private set; }
@@ -59,6 +60,50 @@ namespace HealthAgent.Services.Agents
                 Instructions = AgentDefinition.Instructions,
                 Kernel = kernel,
                 Arguments = this.Arguments
+            };
+        }
+
+        public void Attach(ITaskManager taskManager)
+        {
+            _taskManager = taskManager;
+            _taskManager.OnMessageReceived = ProcessA2AMessageAsync;
+            _taskManager.OnAgentCardQuery = GetAgentCardAsync;
+        }
+
+        protected virtual async Task<A2AResponse> ProcessA2AMessageAsync(MessageSendParams messageParams, CancellationToken cancellationToken)
+        {
+            if (_kernel is null)
+                throw new InvalidOperationException("Kernel not initialized. Provide Kernel in Attach().");
+
+            var dataPart = messageParams.Message.Parts[0].AsDataPart();
+            var payload = dataPart.Data["payload"];
+            ICollection<ChatMessageContent> chatMessages = new List<ChatMessageContent>
+            {
+                new ChatMessageContent
+                {
+                    Content = payload.GetString() ?? string.Empty
+                }
+            };
+
+            var skAgent = this.CreateAgent(_kernel);
+
+            // Fix: Await the first result from the IAsyncEnumerable
+            AgentResponseItem<ChatMessageContent>? resultItem = null;
+            await foreach (var item in skAgent.InvokeAsync(messages: chatMessages, thread: null, options: null, cancellationToken: cancellationToken))
+            {
+                resultItem = item;
+                break; // Only take the first result
+            }
+
+            return new AgentMessage()
+            {
+                Role = MessageRole.Agent,
+                MessageId = Guid.NewGuid().ToString(),
+                ContextId = messageParams.Message.ContextId,
+                Parts =
+                {
+                    new TextPart { Text = resultItem?.Content?.Content ?? string.Empty }
+                }
             };
         }
 
